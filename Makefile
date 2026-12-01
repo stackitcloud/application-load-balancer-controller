@@ -9,7 +9,7 @@ export TAG                  := $(VERSION)
 IS_DEV                      ?= true
 
 ifeq ($(IS_DEV),true)
-REPO_POSTFIX                := -dev
+REPO_POSTFIX                := /dev/$(NAME)
 # Get current branch and replace invalid characters with hyphens for valid docker tagging
 BRANCH_NAME                 := $(shell git rev-parse --abbrev-ref HEAD | sed 's/[^a-zA-Z0-9_.-]/-/g')
 KO_TAGS                     := $(TAG),$(BRANCH_NAME)
