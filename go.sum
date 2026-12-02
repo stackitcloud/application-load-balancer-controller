@@ -128,8 +128,8 @@ github.com/stackitcloud/stackit-sdk-go/core v0.27.2 h1:jfVARlOHwNVsycx8v9TAlL/+p
 github.com/stackitcloud/stackit-sdk-go/core v0.27.2/go.mod h1:SzK1EGzuBP/MUgUxLyR0mmqOO3h0RbDH6bst7eyqkXE=
 github.com/stackitcloud/stackit-sdk-go/services/alb v0.20.1 h1:ZAN2IpXx7cE40xo/QQ63SE2Qjc905ePnCtYR5HhbdlA=
 github.com/stackitcloud/stackit-sdk-go/services/alb v0.20.1/go.mod h1:9zDTAk2cEulbAwBOo1jiE1apG7GK1Ljdg3PwjqUYsqQ=
-github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.0 h1:tOEicEbpcGps3Qk0aIQjriaavVi2F3lfAYri6/bqYE8=
-github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.0/go.mod h1:YWHyORsS+pcXi5u2ogjGLI+xzOmzK2aYNhHa6670ECQ=
+github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.1 h1:uaSR68ZtE9CRP+NEfWTvlx9n/IxnMrc5bENXm65+slo=
+github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.1/go.mod h1:SE8NyOZbyw2O5EMnet2gNkDY4hPaUe+fmcxeluE1J3s=
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
 github.com/stretchr/objx v0.5.3 h1:jmXUvGomnU1o3W/V5h2VEradbpJDwGrzugQQvL0POH4=
 github.com/stretchr/objx v0.5.3/go.mod h1:rDQraq+vQZU7Fde9LOZLr8Tax6zZvy4kuNKF+QYS+U0=
