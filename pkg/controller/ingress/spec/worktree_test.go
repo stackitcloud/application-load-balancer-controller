@@ -16,6 +16,7 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/services/alb/v2api"
 
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8stypes "k8s.io/apimachinery/pkg/types"
@@ -802,7 +803,13 @@ var _ = Describe("WorkTreeALB", func() {
 		))
 	})
 
-	It("should drop target pools with etp=Local", func() {
+	It("should build weighted targets from EndpointSlices for target pools with etp=Local", func() {
+		readyTrue := true
+		readyFalse := false
+		node1 := "node-1"
+		node2 := "node-2"
+		node3 := "node-3"
+
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
 				ObjectMeta: metav1.ObjectMeta{
@@ -824,18 +831,99 @@ var _ = Describe("WorkTreeALB", func() {
 						service.Spec.ExternalTrafficPolicy = corev1.ServiceExternalTrafficPolicyLocal
 					},
 				),
-			}, nil, nil,
+			},
+			[]corev1.Node{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: node1},
+					Status:     corev1.NodeStatus{Addresses: []corev1.NodeAddress{{Type: corev1.NodeInternalIP, Address: "10.0.0.1"}}},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: node2},
+					Status:     corev1.NodeStatus{Addresses: []corev1.NodeAddress{{Type: corev1.NodeInternalIP, Address: "10.0.0.2"}}},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: node3},
+					Status:     corev1.NodeStatus{Addresses: []corev1.NodeAddress{{Type: corev1.NodeInternalIP, Address: "10.0.0.3"}}},
+				},
+			},
+			nil,
+			discoveryv1.EndpointSlice{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "my-service-ipv4",
+					Namespace: corev1.NamespaceDefault,
+					Labels:    map[string]string{discoveryv1.LabelServiceName: "my-service"},
+				},
+				Endpoints: []discoveryv1.Endpoint{
+					{
+						Addresses:  []string{"10.244.0.1"},
+						Conditions: discoveryv1.EndpointConditions{Ready: &readyTrue},
+						NodeName:   &node1,
+						TargetRef:  &corev1.ObjectReference{UID: "pod-1"},
+					},
+					{
+						Addresses:  []string{"10.244.0.2"},
+						Conditions: discoveryv1.EndpointConditions{Ready: &readyTrue},
+						NodeName:   &node1,
+						TargetRef:  &corev1.ObjectReference{UID: "pod-2"},
+					},
+					{
+						Addresses:  []string{"10.244.0.3"},
+						Conditions: discoveryv1.EndpointConditions{Ready: &readyFalse},
+						NodeName:   &node2,
+						TargetRef:  &corev1.ObjectReference{UID: "pod-3"},
+					},
+					{
+						Addresses:  []string{"10.244.0.4"},
+						Conditions: discoveryv1.EndpointConditions{Ready: &readyTrue},
+						NodeName:   &node3,
+						TargetRef:  &corev1.ObjectReference{UID: "pod-4"},
+					},
+				},
+			},
+			// Duplicate IPv6 slice for pod-1 must not double count node-1 weight.
+			discoveryv1.EndpointSlice{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "my-service-ipv6",
+					Namespace: corev1.NamespaceDefault,
+					Labels:    map[string]string{discoveryv1.LabelServiceName: "my-service"},
+				},
+				Endpoints: []discoveryv1.Endpoint{
+					{
+						Addresses:  []string{"fd00::1"},
+						Conditions: discoveryv1.EndpointConditions{Ready: &readyTrue},
+						NodeName:   &node1,
+						TargetRef:  &corev1.ObjectReference{UID: "pod-1"},
+					},
+				},
+			},
 		)
 		Expect(err).NotTo(HaveOccurred())
+		Expect(errs).To(BeEmpty())
+		Expect(tree.targetPools).To(HaveLen(1))
 
-		Expect(errs).To(ConsistOf(
-			MatchAllFields(Fields{
-				"Ingress":     testutil.HaveName("ingress-1"),
-				"Description": Equal("Service with externalTrafficPolicy=Local is not supported."),
-				"FieldPath":   Equal(field.NewPath("spec", "rules").Index(0).Child("paths").Index(0).Child("backend", "service")),
-			}),
-		))
-		Expect(tree.targetPools).To(BeEmpty())
+		var pool *v2api.TargetPool
+		for _, tp := range tree.targetPools {
+			pool = tp
+		}
+		Expect(pool.AdditionalProperties).To(HaveKeyWithValue("externalTrafficPolicy", "Local"))
+		Expect(pool.Targets).To(Equal([]v2api.Target{
+			{
+				DisplayName: new(node1),
+				Ip:          new("10.0.0.1"),
+				AdditionalProperties: map[string]any{
+					"nodeName": node1,
+					"weight":   uint32(2),
+				},
+			},
+			{
+				DisplayName: new(node3),
+				Ip:          new("10.0.0.3"),
+				AdditionalProperties: map[string]any{
+					"nodeName": node3,
+					"weight":   uint32(1),
+				},
+			},
+		}))
 	})
 
 	It("should filter out nodes that don't meet the criteria to serve traffic", func() {
