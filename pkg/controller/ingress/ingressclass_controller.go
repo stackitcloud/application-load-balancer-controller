@@ -13,6 +13,7 @@ import (
 	albsdk "github.com/stackitcloud/stackit-sdk-go/services/alb/v2api"
 	certsdk "github.com/stackitcloud/stackit-sdk-go/services/certificates/v2api"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -272,6 +273,11 @@ func (r *IngressClassReconciler) reconcileALBResources( //nolint:gocyclo,funlen 
 		return nil, fmt.Errorf("failed to get services for ingresses: %w", err)
 	}
 
+	endpointSlices, err := r.getEndpointSlicesForLocalServices(ctx, services)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get endpoint slices for local services: %w", err)
+	}
+
 	nodes := corev1.NodeList{}
 	if err := r.Client.List(ctx, &nodes); err != nil {
 		return nil, fmt.Errorf("failed to get nodes: %w", err)
@@ -292,6 +298,7 @@ func (r *IngressClassReconciler) reconcileALBResources( //nolint:gocyclo,funlen 
 		services,
 		nodes.Items,
 		existingALB,
+		endpointSlices...,
 	)
 	if err != nil {
 		r.Recorder.Eventf(ingressClass, nil, corev1.EventTypeWarning, "InvalidIngressClass", "Reconciling",
@@ -447,6 +454,39 @@ func (r *IngressClassReconciler) getServicesForIngresses(ctx context.Context, in
 		}
 	}
 	return services, nil
+}
+
+func (r *IngressClassReconciler) getEndpointSlicesForLocalServices(
+	ctx context.Context,
+	services []corev1.Service,
+) ([]discoveryv1.EndpointSlice, error) {
+	seen := map[types.NamespacedName]struct{}{}
+	var slicesOut []discoveryv1.EndpointSlice
+
+	for i := range services {
+		svc := &services[i]
+		if svc.Spec.ExternalTrafficPolicy != corev1.ServiceExternalTrafficPolicyLocal {
+			continue
+		}
+		key := client.ObjectKeyFromObject(svc)
+		if _, done := seen[key]; done {
+			continue
+		}
+		seen[key] = struct{}{}
+
+		list := discoveryv1.EndpointSliceList{}
+		if err := r.Client.List(
+			ctx,
+			&list,
+			client.InNamespace(svc.Namespace),
+			client.MatchingLabels{discoveryv1.LabelServiceName: svc.Name},
+		); err != nil {
+			return nil, fmt.Errorf("list endpoint slices for service %s: %w", key, err)
+		}
+		slicesOut = append(slicesOut, list.Items...)
+	}
+
+	return slicesOut, nil
 }
 
 func (r *IngressClassReconciler) getTLSSecretsFromIngresses(ctx context.Context, ingresses []networkingv1.Ingress) ([]corev1.Secret, error) {

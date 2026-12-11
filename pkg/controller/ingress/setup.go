@@ -8,6 +8,7 @@ import (
 	"github.com/stackitcloud/application-load-balancer-controller/pkg/controller/ingress/spec"
 	"github.com/stackitcloud/application-load-balancer-controller/pkg/kubeutil"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -85,8 +86,31 @@ func (r *IngressClassReconciler) SetupWithManager(ctx context.Context, mgr ctrl.
 		Watches(&networkingv1.Ingress{}, ingressEventHandler(r.Client)).
 		Watches(&corev1.Secret{}, secretEventHandler(r.Client)).
 		Watches(&corev1.Service{}, serviceEventHandler(r.Client)).
+		Watches(&discoveryv1.EndpointSlice{}, endpointSliceEventHandler(r.Client)).
 		Named(ctrlName).
 		Complete(r)
+}
+
+// endpointSliceEventHandler reconciles ingress classes referencing a Local Service when its EndpointSlices change.
+func endpointSliceEventHandler(c client.Client) handler.EventHandler {
+	return handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []ctrl.Request {
+		slice, ok := o.(*discoveryv1.EndpointSlice)
+		if !ok {
+			return nil
+		}
+		serviceName := slice.Labels[discoveryv1.LabelServiceName]
+		if serviceName == "" {
+			return nil
+		}
+		svc := &corev1.Service{}
+		if err := c.Get(ctx, types.NamespacedName{Namespace: slice.Namespace, Name: serviceName}, svc); err != nil {
+			return nil
+		}
+		if svc.Spec.ExternalTrafficPolicy != corev1.ServiceExternalTrafficPolicyLocal {
+			return nil
+		}
+		return ingressClassRequestsForReferencingIngresses(ctx, c, slice.Namespace, fieldIndexService, serviceName)
+	})
 }
 
 // secretEventHandler returns all ingress classes that have at least one ingress that references the given secret.

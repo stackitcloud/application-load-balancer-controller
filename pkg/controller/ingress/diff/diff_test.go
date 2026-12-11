@@ -798,4 +798,50 @@ var _ = DescribeTable("UpdateNeeded",
 		},
 		true,
 	),
+	Entry("target weight unchanged between float64 JSON and uint32",
+		&albsdk.LoadBalancer{
+			TargetPools: []albsdk.TargetPool{
+				{
+					AdditionalProperties: map[string]any{"externalTrafficPolicy": "Local"},
+					Targets: []albsdk.Target{
+						{Ip: new("10.0.0.1"), DisplayName: new("node-1"), AdditionalProperties: map[string]any{"weight": float64(3)}},
+					},
+				},
+			},
+		},
+		&albsdk.UpdateLoadBalancerPayload{
+			TargetPools: []albsdk.TargetPool{
+				{
+					AdditionalProperties: map[string]any{"externalTrafficPolicy": "Local"},
+					Targets: []albsdk.Target{
+						{Ip: new("10.0.0.1"), DisplayName: new("node-1"), AdditionalProperties: map[string]any{"weight": uint32(3)}},
+					},
+				},
+			},
+		},
+		false,
+	),
+	Entry("target weight changed",
+		&albsdk.LoadBalancer{
+			TargetPools: []albsdk.TargetPool{
+				{
+					AdditionalProperties: map[string]any{"externalTrafficPolicy": "Local"},
+					Targets: []albsdk.Target{
+						{Ip: new("10.0.0.1"), DisplayName: new("node-1"), AdditionalProperties: map[string]any{"weight": float64(3)}},
+					},
+				},
+			},
+		},
+		&albsdk.UpdateLoadBalancerPayload{
+			TargetPools: []albsdk.TargetPool{
+				{
+					AdditionalProperties: map[string]any{"externalTrafficPolicy": "Local"},
+					Targets: []albsdk.Target{
+						{Ip: new("10.0.0.1"), DisplayName: new("node-1"), AdditionalProperties: map[string]any{"weight": uint32(1)}},
+					},
+				},
+			},
+		},
+		true,
+	),
 )
