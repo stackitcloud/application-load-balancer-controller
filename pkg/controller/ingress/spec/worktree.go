@@ -448,6 +448,18 @@ func (t *WorkTreeALB) addPath(
 	return true, errors
 }
 
+const (
+	kubeProxyHealthCheckPort        int32 = 10256
+	kubeProxyHealthCheckEndpoint          = "/healthz"
+	kubeProxyExpectedHTTPStatusCode       = "200"
+
+	healthCheckHealthyThreshold   int32 = 1
+	healthCheckInterval                 = "5s"
+	healthCheckIntervalJitter           = "1s"
+	healthCheckTimeout                  = "3s"
+	healthCheckUnhealthyThreshold int32 = 3
+)
+
 // buildTargetPool builds a target pool for the provided path.
 // It uses tree to validate the returned target pool against the existing state.
 //
@@ -526,6 +538,19 @@ func buildTargetPool( //nolint:gocyclo,funlen // TODO: Make function easier?!
 		Name:       new(ingressPathRef.toTargetPoolName()),
 		TargetPort: new(nodePort),
 		Targets:    targets,
+		ActiveHealthCheck: &albsdk.ActiveHealthCheck{
+			AltPort: new(kubeProxyHealthCheckPort),
+			HttpHealthChecks: &albsdk.HttpHealthChecks{
+				Path:       new(kubeProxyHealthCheckEndpoint),
+				OkStatuses: []string{kubeProxyExpectedHTTPStatusCode},
+			},
+			// If ActiveHealthCheck is set then all fields in it have to be set.
+			HealthyThreshold:   new(healthCheckHealthyThreshold),
+			Interval:           new(healthCheckInterval),
+			IntervalJitter:     new(healthCheckIntervalJitter),
+			Timeout:            new(healthCheckTimeout),
+			UnhealthyThreshold: new(healthCheckUnhealthyThreshold),
+		},
 	}
 
 	tlsEnabled, err := GetAnnotation(AnnotationTargetPoolTLSEnabled, false, &service, ingress, ingressClass)

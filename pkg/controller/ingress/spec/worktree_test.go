@@ -132,6 +132,44 @@ var _ = Describe("WorkTreeALB", func() {
 		Expect(createPayload.TargetPools[3].TargetPort).To(HaveValue(Equal(int32(5003))))
 	})
 
+	It("should configure target pools to probe kube-proxy health port", func() {
+		tree, errs, err := BuildTree(
+			&networkingv1.IngressClass{
+				ObjectMeta: metav1.ObjectMeta{
+					Annotations: map[string]string{
+						AnnotationNetworkMode: NetworkModeNodePort,
+					},
+				},
+			},
+			[]networkingv1.Ingress{
+				Ingress(corev1.NamespaceDefault, "ingress-1", WithRule("my-host.local",
+					WithPath("/", new(networkingv1.PathTypePrefix), "my-service", networkingv1.ServiceBackendPort{Number: 80}),
+				)),
+			},
+			nil,
+			[]corev1.Service{
+				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
+			}, nil, nil,
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(errs).To(BeEmpty())
+
+		create := tree.ToCreatePayload(nil, "network-id", "region", nil)
+		Expect(create.TargetPools).To(HaveLen(1))
+		Expect(create.TargetPools[0].ActiveHealthCheck).To(Equal(&v2api.ActiveHealthCheck{
+			AltPort: new(int32(10256)),
+			HttpHealthChecks: &v2api.HttpHealthChecks{
+				Path:       new("/healthz"),
+				OkStatuses: []string{"200"},
+			},
+			HealthyThreshold:   new(int32(1)),
+			Interval:           new("5s"),
+			IntervalJitter:     new("1s"),
+			Timeout:            new("3s"),
+			UnhealthyThreshold: new(int32(3)),
+		}))
+	})
+
 	It("should not expose ingress on HTTP if configured HTTPS-only", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
