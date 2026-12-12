@@ -12,9 +12,9 @@ require (
 	github.com/stackitcloud/stackit-sdk-go/services/alb v0.20.3
 	github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.3
 	gopkg.in/yaml.v3 v3.0.1
-	k8s.io/api v0.37.3
-	k8s.io/apimachinery v0.37.3
-	k8s.io/client-go v0.37.3
+	k8s.io/api v0.37.4
+	k8s.io/apimachinery v0.37.4
+	k8s.io/client-go v0.37.4
 	k8s.io/utils v0.0.0-20261203222508-229abab9d2c4
 	sigs.k8s.io/controller-runtime v0.25.3
 )
