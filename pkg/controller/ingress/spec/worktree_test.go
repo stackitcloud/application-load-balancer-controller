@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/gomega/gstruct"
 	"github.com/onsi/gomega/types"
 	"github.com/stackitcloud/application-load-balancer-controller/pkg/controller/ingress/spec/testdata"
+	stackitconfig "github.com/stackitcloud/application-load-balancer-controller/pkg/stackit/config"
 	"github.com/stackitcloud/application-load-balancer-controller/pkg/testutil"
 	. "github.com/stackitcloud/application-load-balancer-controller/pkg/testutil/ingress"
 	. "github.com/stackitcloud/application-load-balancer-controller/pkg/testutil/service"
@@ -57,7 +58,7 @@ var _ = Describe("WorkTreeALB", func() {
 			),
 		}, nil, []corev1.Service{
 			Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 1337, 30000, corev1.ProtocolTCP)),
-		}, nil, nil)
+		}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(errs).To(BeEmpty())
 		createPayload := tree.ToCreatePayload(nil, "", "", nil)
@@ -106,7 +107,7 @@ var _ = Describe("WorkTreeALB", func() {
 			Service("default", "service-b", WithServiceType(corev1.ServiceTypeNodePort),
 				WithPort("1337", 1337, 5003, corev1.ProtocolTCP),
 			),
-		}, nil, nil)
+		}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(errs).To(BeEmpty())
 
@@ -132,7 +133,7 @@ var _ = Describe("WorkTreeALB", func() {
 		Expect(createPayload.TargetPools[3].TargetPort).To(HaveValue(Equal(int32(5003))))
 	})
 
-	It("should configure target pools to probe kube-proxy health port", func() {
+	It("should configure target pools to probe kube-proxy health port by default", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
 				ObjectMeta: metav1.ObjectMeta{
@@ -149,7 +150,7 @@ var _ = Describe("WorkTreeALB", func() {
 			nil,
 			[]corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(errs).To(BeEmpty())
@@ -168,6 +169,37 @@ var _ = Describe("WorkTreeALB", func() {
 			Timeout:            new("3s"),
 			UnhealthyThreshold: new(int32(3)),
 		}))
+	})
+
+	It("should not set ActiveHealthCheck on target pools when explicitly disabled", func() {
+		tree, errs, err := BuildTree(
+			&networkingv1.IngressClass{
+				ObjectMeta: metav1.ObjectMeta{
+					Annotations: map[string]string{
+						AnnotationNetworkMode: NetworkModeNodePort,
+					},
+				},
+			},
+			[]networkingv1.Ingress{
+				Ingress(corev1.NamespaceDefault, "ingress-1", WithRule("my-host.local",
+					WithPath("/", new(networkingv1.PathTypePrefix), "my-service", networkingv1.ServiceBackendPort{Number: 80}),
+				)),
+			},
+			nil,
+			[]corev1.Service{
+				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{
+				HealthCheck: &stackitconfig.HealthCheck{
+					UseKubeProxy: new(false),
+				},
+			},
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(errs).To(BeEmpty())
+
+		create := tree.ToCreatePayload(nil, "network-id", "region", nil)
+		Expect(create.TargetPools).To(HaveLen(1))
+		Expect(create.TargetPools[0].ActiveHealthCheck).To(BeNil())
 	})
 
 	It("should not expose ingress on HTTP if configured HTTPS-only", func() {
@@ -196,7 +228,7 @@ var _ = Describe("WorkTreeALB", func() {
 				},
 			}, []corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -223,7 +255,7 @@ var _ = Describe("WorkTreeALB", func() {
 			},
 			nil, []corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -261,7 +293,7 @@ var _ = Describe("WorkTreeALB", func() {
 					ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "non-tls"},
 					Type:       corev1.SecretTypeDockerConfigJson, // Not TLS
 				},
-			}, nil, nil, nil,
+			}, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -295,7 +327,7 @@ var _ = Describe("WorkTreeALB", func() {
 						corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
 					},
 				},
-			}, nil, nil, nil,
+			}, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -329,7 +361,7 @@ var _ = Describe("WorkTreeALB", func() {
 						corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
 					},
 				},
-			}, nil, nil, nil,
+			}, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -361,7 +393,7 @@ var _ = Describe("WorkTreeALB", func() {
 					corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
 				},
 			},
-		}, []corev1.Service{}, nil, nil)
+		}, []corev1.Service{}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{})
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(errs).To(BeEmpty())
@@ -415,7 +447,7 @@ var _ = Describe("WorkTreeALB", func() {
 				},
 			}, []corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -459,7 +491,7 @@ var _ = Describe("WorkTreeALB", func() {
 			nil,
 			[]corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -494,7 +526,7 @@ var _ = Describe("WorkTreeALB", func() {
 			nil,
 			[]corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -530,7 +562,7 @@ var _ = Describe("WorkTreeALB", func() {
 			nil,
 			[]corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -550,7 +582,7 @@ var _ = Describe("WorkTreeALB", func() {
 						AnnotationAllowedSourceRanges: "10.0.0.0/24,1.2.3.4/32",
 					},
 				},
-			}, nil, nil, nil, nil, nil,
+			}, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -568,7 +600,7 @@ var _ = Describe("WorkTreeALB", func() {
 						AnnotationInternal:    "true",
 					},
 				},
-			}, nil, nil, nil, nil, nil,
+			}, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -587,7 +619,7 @@ var _ = Describe("WorkTreeALB", func() {
 						AnnotationAccessLogs:  "true",
 					},
 				},
-			}, nil, nil, nil, nil, nil,
+			}, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(errs).To(BeEmpty())
@@ -601,7 +633,7 @@ var _ = Describe("WorkTreeALB", func() {
 						AnnotationNetworkMode: NetworkModeNodePort,
 					},
 				},
-			}, nil, nil, nil, nil, nil,
+			}, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(errs).To(BeEmpty())
@@ -618,7 +650,7 @@ var _ = Describe("WorkTreeALB", func() {
 						AnnotationExternalIP:  "1.2.3.4",
 					},
 				},
-			}, nil, nil, nil, nil, nil,
+			}, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -660,7 +692,7 @@ var _ = Describe("WorkTreeALB", func() {
 				},
 			}, ingresses, nil, []corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -721,7 +753,7 @@ var _ = Describe("WorkTreeALB", func() {
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
 				Service(corev1.NamespaceDefault, "service-with-tls-disabled", WithServiceAnnotation(AnnotationTargetPoolTLSEnabled, "false"),
 					WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30001, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -752,7 +784,7 @@ var _ = Describe("WorkTreeALB", func() {
 						},
 					},
 				},
-			},
+			}, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -772,7 +804,7 @@ var _ = Describe("WorkTreeALB", func() {
 				},
 			}, nil, nil, nil, nil, &v2api.LoadBalancer{
 				Version: new("current-version"),
-			},
+			}, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -798,7 +830,7 @@ var _ = Describe("WorkTreeALB", func() {
 			nil,
 			[]corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -827,7 +859,7 @@ var _ = Describe("WorkTreeALB", func() {
 			nil,
 			[]corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -862,7 +894,7 @@ var _ = Describe("WorkTreeALB", func() {
 						service.Spec.ExternalTrafficPolicy = corev1.ServiceExternalTrafficPolicyLocal
 					},
 				),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -946,7 +978,7 @@ var _ = Describe("WorkTreeALB", func() {
 						},
 					},
 				},
-			}, nil,
+			}, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -1020,7 +1052,7 @@ var _ = Describe("WorkTreeALB", func() {
 			nil,
 			[]corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nodes, nil,
+			}, nodes, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(errs).To(BeEmpty())
@@ -1084,7 +1116,7 @@ var _ = Describe("WorkTreeALB", func() {
 						},
 					},
 				},
-			}, nil,
+			}, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -1171,7 +1203,7 @@ var _ = Describe("WorkTreeALB", func() {
 				Service(corev1.NamespaceDefault, "my-service",
 					WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP),
 				),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -1205,7 +1237,7 @@ var _ = Describe("WorkTreeALB", func() {
 				Service(corev1.NamespaceDefault, "my-service",
 					WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP),
 				),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -1239,7 +1271,7 @@ var _ = Describe("WorkTreeALB", func() {
 				Service(corev1.NamespaceDefault, "my-service",
 					WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP),
 				),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -1264,7 +1296,7 @@ var _ = Describe("WorkTreeALB", func() {
 		}
 
 		tree, errs, err := BuildTree(
-			ingressClass, nil, nil, nil, nil, nil,
+			ingressClass, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -1287,7 +1319,7 @@ var _ = Describe("WorkTreeALB", func() {
 		}
 
 		tree, errs, err := BuildTree(
-			ingressClass, nil, nil, nil, nil, nil,
+			ingressClass, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -1306,7 +1338,7 @@ var _ = Describe("WorkTreeALB", func() {
 						key:                   value,
 					},
 				},
-			}, nil, nil, nil, nil, nil,
+			}, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		if expectErr != "" {
 			Expect(err).To(MatchError(expectErr))
@@ -1355,7 +1387,7 @@ var _ = Describe("WorkTreeALB", func() {
 				),
 			}, nil, []corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
-			}, nil, nil,
+			}, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 		if expectErr != "" {
@@ -1391,7 +1423,7 @@ var _ = Describe("WorkTreeALB", func() {
 						AnnotationNetworkMode: NetworkModeNodePort,
 					},
 				},
-			}, nil, nil, nil, nil, nil,
+			}, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(errs).To(BeEmpty())
@@ -1403,7 +1435,7 @@ var _ = Describe("WorkTreeALB", func() {
 
 	It("should error when network mode is not specified", func() {
 		_, _, err := BuildTree(
-			&networkingv1.IngressClass{}, nil, nil, nil, nil, nil,
+			&networkingv1.IngressClass{}, nil, nil, nil, nil, nil, stackitconfig.ApplicationLoadBalancerOpts{},
 		)
 		Expect(err).To(MatchError("annotation alb.stackit.cloud/network-mode must be set to NodePort"))
 	})
