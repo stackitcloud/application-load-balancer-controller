@@ -292,6 +292,7 @@ func (r *IngressClassReconciler) reconcileALBResources( //nolint:gocyclo,funlen 
 		services,
 		nodes.Items,
 		existingALB,
+		r.ALBConfig.ApplicationLoadBalancer,
 	)
 	if err != nil {
 		r.Recorder.Eventf(ingressClass, nil, corev1.EventTypeWarning, "InvalidIngressClass", "Reconciling",

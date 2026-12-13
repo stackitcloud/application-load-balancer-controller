@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/stackitcloud/application-load-balancer-controller/pkg/kubeutil"
+	stackitconfig "github.com/stackitcloud/application-load-balancer-controller/pkg/stackit/config"
 	albsdk "github.com/stackitcloud/stackit-sdk-go/services/alb/v2api"
 	certsdk "github.com/stackitcloud/stackit-sdk-go/services/certificates/v2api"
 )
@@ -114,6 +115,7 @@ func BuildTree( //nolint:gocyclo,funlen // Breaking up this function won't make 
 	services []corev1.Service,
 	nodes []corev1.Node,
 	existingALB *albsdk.LoadBalancer,
+	opts stackitconfig.ApplicationLoadBalancerOpts,
 ) (*WorkTreeALB, []ErrorEvent, error) {
 	errors := []ErrorEvent{}
 
@@ -301,7 +303,7 @@ func BuildTree( //nolint:gocyclo,funlen // Breaking up this function won't make 
 					ruleIndex: ruleIndex, pathIndex: pathIndex,
 				}
 
-				targetPool, e := buildTargetPool(tree, ingressClass, targets, ingress, ruleIndex, path, pathIndex, servicesMap)
+				targetPool, e := buildTargetPool(tree, ingressClass, targets, ingress, ruleIndex, path, pathIndex, servicesMap, opts)
 				errors = append(errors, e...)
 				if targetPool == nil {
 					continue // If the target pool is invalid we do not add any rules.
@@ -449,15 +451,15 @@ func (t *WorkTreeALB) addPath(
 }
 
 const (
-	kubeProxyHealthCheckPort        int32 = 10256
-	kubeProxyHealthCheckEndpoint          = "/healthz"
-	kubeProxyExpectedHTTPStatusCode       = "200"
-
-	healthCheckHealthyThreshold   int32 = 1
-	healthCheckInterval                 = "5s"
-	healthCheckIntervalJitter           = "1s"
-	healthCheckTimeout                  = "3s"
-	healthCheckUnhealthyThreshold int32 = 3
+	kubeProxyHealthCheckPort   = int32(10256)
+	healthCheckPath            = "/healthz"
+	defaultHealthCheckInterval = "5s"
+	defaultHealthCheckTimeout  = "5s"
+	defaultIntervalJitter      = "0.5s"
+	// Consecutive successful probes required.
+	defaultHealthCheckHealthyThreshold = int32(2)
+	// Consecutive failed probes required.
+	defaultHealthCheckUnhealthyThreshold = int32(2)
 )
 
 // buildTargetPool builds a target pool for the provided path.
@@ -468,6 +470,7 @@ const (
 func buildTargetPool( //nolint:gocyclo,funlen // TODO: Make function easier?!
 	tree *WorkTreeALB, ingressClass *networkingv1.IngressClass, targets []albsdk.Target, ingress *networkingv1.Ingress,
 	ruleIndex int, path networkingv1.HTTPIngressPath, pathIndex int, servicesMap map[types.NamespacedName]corev1.Service,
+	opts stackitconfig.ApplicationLoadBalancerOpts,
 ) (*albsdk.TargetPool, []ErrorEvent) {
 	errors := []ErrorEvent{}
 
@@ -534,23 +537,27 @@ func buildTargetPool( //nolint:gocyclo,funlen // TODO: Make function easier?!
 		return nil, errors
 	}
 
-	targetPool := &albsdk.TargetPool{
-		Name:       new(ingressPathRef.toTargetPoolName()),
-		TargetPort: new(nodePort),
-		Targets:    targets,
-		ActiveHealthCheck: &albsdk.ActiveHealthCheck{
-			AltPort: new(kubeProxyHealthCheckPort),
+	var activeHealthCheck *albsdk.ActiveHealthCheck
+	if opts.UseActiveHealthChecks() {
+		activeHealthCheck = &albsdk.ActiveHealthCheck{
+			AltPort:            new(kubeProxyHealthCheckPort),
+			Interval:           new(defaultHealthCheckInterval),
+			Timeout:            new(defaultHealthCheckTimeout),
+			HealthyThreshold:   new(defaultHealthCheckHealthyThreshold),
+			UnhealthyThreshold: new(defaultHealthCheckUnhealthyThreshold),
 			HttpHealthChecks: &albsdk.HttpHealthChecks{
-				Path:       new(kubeProxyHealthCheckEndpoint),
-				OkStatuses: []string{kubeProxyExpectedHTTPStatusCode},
+				Path:       new(healthCheckPath),
+				OkStatuses: []string{"200"},
 			},
-			// If ActiveHealthCheck is set then all fields in it have to be set.
-			HealthyThreshold:   new(healthCheckHealthyThreshold),
-			Interval:           new(healthCheckInterval),
-			IntervalJitter:     new(healthCheckIntervalJitter),
-			Timeout:            new(healthCheckTimeout),
-			UnhealthyThreshold: new(healthCheckUnhealthyThreshold),
-		},
+			IntervalJitter: new(defaultIntervalJitter),
+		}
+	}
+
+	targetPool := &albsdk.TargetPool{
+		Name:              new(ingressPathRef.toTargetPoolName()),
+		TargetPort:        new(nodePort),
+		Targets:           targets,
+		ActiveHealthCheck: activeHealthCheck,
 	}
 
 	tlsEnabled, err := GetAnnotation(AnnotationTargetPoolTLSEnabled, false, &service, ingress, ingressClass)
