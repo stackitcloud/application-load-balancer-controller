@@ -470,7 +470,7 @@ var _ = Describe("IngressClassController", func() {
 				},
 			},
 			Spec: networkingv1.IngressClassSpec{
-				Controller: controllerName,
+				Controller: ControllerName,
 			},
 		}
 		testutil.CreateKubernetesResourceAndDeferDeletion(ctx, k8sClient, ingressClass)

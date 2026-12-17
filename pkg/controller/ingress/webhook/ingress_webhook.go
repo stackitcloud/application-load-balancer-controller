@@ -10,6 +10,7 @@ import (
 
 	admissionv1 "k8s.io/api/admission/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
@@ -54,16 +55,26 @@ func (v *IngressValidator) validate(ctx context.Context, req admission.Request) 
 	}
 
 	ingressClass := &networkingv1.IngressClass{}
-	// TODO: How do we deal with 404s? The ingress class might be created just moments later.
-	if err := v.Client.Get(ctx, client.ObjectKey{Name: *ing.Spec.IngressClassName}, ingressClass); err != nil {
+	err := v.Client.Get(ctx, client.ObjectKey{Name: *ing.Spec.IngressClassName}, ingressClass)
+	if err != nil && !apierrors.IsNotFound(err) {
 		return admission.Errored(http.StatusInternalServerError, err)
 	}
-
-	if ingressClass.Spec.Controller != ingress.ControllerName {
+	if err == nil && ingressClass.Spec.Controller != ingress.ControllerName {
 		return admission.Allowed("ingress managed by a different controller; allowing")
 	}
+	if apierrors.IsNotFound(err) {
+		ingressClass = nil
+	}
 
-	if err := validateIngressAnnotations(ing); err != nil {
+	if ing.Spec.DefaultBackend != nil {
+		return admission.Denied("spec.defaultBackend is not supported by the STACKIT ALB controller")
+	}
+
+	if err := validateIngressAnnotations(ing, ingressClass); err != nil {
+		return admission.Denied(err.Error())
+	}
+
+	if err := v.validateTargetPoolLimit(ctx, ing); err != nil {
 		return admission.Denied(err.Error())
 	}
 
@@ -72,11 +83,21 @@ func (v *IngressValidator) validate(ctx context.Context, req admission.Request) 
 
 // validateIngressAnnotations checks formatting, allowed values, and basic constraints
 // for annotations that may be set on an Ingress managed by the STACKIT ALB controller.
-func validateIngressAnnotations(ing *networkingv1.Ingress) error {
-	if val, ok := ing.Annotations[spec.AnnotationWAFName]; ok {
-		if !wafNameRegex.MatchString(val) {
-			return fmt.Errorf("annotation %q has an invalid value %q: must match %s",
-				spec.AnnotationWAFName, val, wafNameRegex.String())
+//
+//nolint:gocyclo // Straightforward sequence of independent annotation checks.
+func validateIngressAnnotations(ing *networkingv1.Ingress, ingressClass *networkingv1.IngressClass) error {
+	disallowedAnnotations := []string{
+		spec.AnnotationNetworkMode,
+		spec.AnnotationExternalIP,
+		spec.AnnotationInternal,
+		spec.AnnotationPlanID,
+		spec.AnnotationWAFName,
+		spec.AnnotationAllowedSourceRanges,
+		spec.AnnotationAccessLogs,
+	}
+	for _, ann := range disallowedAnnotations {
+		if _, ok := ing.Annotations[ann]; ok {
+			return fmt.Errorf("annotation %q is not supported on Ingress; set it on the IngressClass instead", ann)
 		}
 	}
 
@@ -109,5 +130,55 @@ func validateIngressAnnotations(ing *networkingv1.Ingress) error {
 		}
 	}
 
+	objects := []client.Object{ing}
+	if ingressClass != nil {
+		objects = append(objects, ingressClass)
+	}
+	httpsOnly, _ := spec.GetAnnotation(spec.AnnotationHTTPSOnly, false, objects...)
+	if httpsOnly && len(ing.Spec.TLS) == 0 {
+		return fmt.Errorf("ingress is HTTPS-only (%q is true) but has no TLS certificates configured in spec.tls",
+			spec.AnnotationHTTPSOnly)
+	}
+
 	return nil
+}
+
+// validateTargetPoolLimit ensures that the total number of HTTP paths (target pools)
+// across all Ingresses referencing the same IngressClass does not exceed spec.LimitTargetPools.
+func (v *IngressValidator) validateTargetPoolLimit(ctx context.Context, ing *networkingv1.Ingress) error {
+	totalPaths := countIngressPaths(ing)
+
+	ingressList := &networkingv1.IngressList{}
+	if err := v.Client.List(ctx, ingressList); err != nil {
+		return fmt.Errorf("failed to list ingresses to check target pool limit: %w", err)
+	}
+
+	for i := range ingressList.Items {
+		other := &ingressList.Items[i]
+		if other.Spec.IngressClassName == nil || *other.Spec.IngressClassName != *ing.Spec.IngressClassName {
+			continue
+		}
+		if other.Namespace == ing.Namespace && other.Name == ing.Name {
+			continue
+		}
+		totalPaths += countIngressPaths(other)
+	}
+
+	if totalPaths > spec.LimitTargetPools {
+		return fmt.Errorf("target pool limit of %d exceeded for IngressClass %q (total paths: %d)",
+			spec.LimitTargetPools, *ing.Spec.IngressClassName, totalPaths)
+	}
+
+	return nil
+}
+
+func countIngressPaths(ing *networkingv1.Ingress) int {
+	count := 0
+	for _, rule := range ing.Spec.Rules {
+		if rule.HTTP == nil {
+			continue
+		}
+		count += len(rule.HTTP.Paths)
+	}
+	return count
 }

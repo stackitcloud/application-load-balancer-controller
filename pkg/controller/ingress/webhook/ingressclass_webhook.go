@@ -94,6 +94,11 @@ func (v *IngressClassValidator) handleUpdate(ctx context.Context, req admission.
 //
 //nolint:gocyclo // Straightforward sequence of independent annotation checks.
 func validateIngressClassAnnotations(class *networkingv1.IngressClass) error {
+	if _, ok := class.Annotations[spec.AnnotationPriority]; ok {
+		return fmt.Errorf("annotation %q is not supported on IngressClass; set it on the Ingress instead",
+			spec.AnnotationPriority)
+	}
+
 	if err := spec.ValidateNetworkMode(class); err != nil {
 		return err
 	}
@@ -104,9 +109,19 @@ func validateIngressClassAnnotations(class *networkingv1.IngressClass) error {
 		}
 	}
 
-	if val, ok := class.Annotations[spec.AnnotationInternal]; ok {
-		if _, err := strconv.ParseBool(val); err != nil {
-			return fmt.Errorf("annotation %q must be a valid boolean: %w", spec.AnnotationInternal, err)
+	boolAnnotations := []string{
+		spec.AnnotationInternal,
+		spec.AnnotationAccessLogs,
+		spec.AnnotationTargetPoolTLSEnabled,
+		spec.AnnotationTargetPoolTLSSkipCertificateValidation,
+		spec.AnnotationHTTPSOnly,
+		spec.AnnotationWebSocket,
+	}
+	for _, ann := range boolAnnotations {
+		if val, ok := class.Annotations[ann]; ok {
+			if _, err := strconv.ParseBool(val); err != nil {
+				return fmt.Errorf("annotation %q must be a valid boolean: %w", ann, err)
+			}
 		}
 	}
 

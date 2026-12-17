@@ -10,7 +10,6 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
@@ -32,7 +31,7 @@ var _ = Describe("IngressClassValidator", func() {
 			builder = builder.WithObjects(&networkingv1.Ingress{
 				ObjectMeta: metav1.ObjectMeta{Name: "dummy-ingress", Namespace: "default"},
 				Spec: networkingv1.IngressSpec{
-					IngressClassName: ptr.To(testClassName),
+					IngressClassName: new(testClassName),
 				},
 				Status: networkingv1.IngressStatus{
 					LoadBalancer: networkingv1.IngressLoadBalancerStatus{
@@ -117,6 +116,14 @@ var _ = Describe("IngressClassValidator", func() {
 			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
 			spec.AnnotationHTTPPort:    "99999",
 		}, false),
+		Entry("valid HTTPS port - allowed", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationHTTPSPort:   "8443",
+		}, true),
+		Entry("invalid HTTPS port - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationHTTPSPort:   "99999",
+		}, false),
 		Entry("valid allowed-source-ranges - allowed", managedController, map[string]string{
 			spec.AnnotationNetworkMode:         spec.NetworkModeNodePort,
 			spec.AnnotationAllowedSourceRanges: "10.0.0.0/24,192.168.0.0/16",
@@ -125,17 +132,85 @@ var _ = Describe("IngressClassValidator", func() {
 			spec.AnnotationNetworkMode:         spec.NetworkModeNodePort,
 			spec.AnnotationAllowedSourceRanges: "10.0.0.0/24,not-a-cidr",
 		}, false),
+		Entry("duplicate allowed-source-ranges - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode:         spec.NetworkModeNodePort,
+			spec.AnnotationAllowedSourceRanges: "10.0.0.0/24,10.0.0.0/24",
+		}, false),
 		Entry("invalid internal (bool) - denied", managedController, map[string]string{
 			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
 			spec.AnnotationInternal:    "maybe",
+		}, false),
+		Entry("valid access-logs (bool) - allowed", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationAccessLogs:  "true",
+		}, true),
+		Entry("invalid access-logs (bool) - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationAccessLogs:  "maybe",
+		}, false),
+		Entry("valid target-pool-tls-enabled - allowed", managedController, map[string]string{
+			spec.AnnotationNetworkMode:          spec.NetworkModeNodePort,
+			spec.AnnotationTargetPoolTLSEnabled: "true",
+		}, true),
+		Entry("invalid target-pool-tls-enabled - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode:          spec.NetworkModeNodePort,
+			spec.AnnotationTargetPoolTLSEnabled: "maybe",
+		}, false),
+		Entry("valid target-pool-tls-skip-certificate-validation - allowed", managedController, map[string]string{
+			spec.AnnotationNetworkMode:                            spec.NetworkModeNodePort,
+			spec.AnnotationTargetPoolTLSSkipCertificateValidation: "true",
+		}, true),
+		Entry("invalid target-pool-tls-skip-certificate-validation - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode:                            spec.NetworkModeNodePort,
+			spec.AnnotationTargetPoolTLSSkipCertificateValidation: "maybe",
+		}, false),
+		Entry("valid https-only - allowed", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationHTTPSOnly:   "true",
+		}, true),
+		Entry("invalid https-only - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationHTTPSOnly:   "maybe",
+		}, false),
+		Entry("valid websocket - allowed", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationWebSocket:   "true",
+		}, true),
+		Entry("invalid websocket - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationWebSocket:   "maybe",
 		}, false),
 		Entry("valid WAF name - allowed", managedController, map[string]string{
 			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
 			spec.AnnotationWAFName:     "my-waf",
 		}, true),
-		Entry("invalid WAF name - denied", managedController, map[string]string{
+		Entry("valid WAF name (single char) - allowed", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationWAFName:     "a",
+		}, true),
+		Entry("invalid WAF name (uppercase) - denied", managedController, map[string]string{
 			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
 			spec.AnnotationWAFName:     "My-WAF",
+		}, false),
+		Entry("invalid WAF name (leading hyphen) - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationWAFName:     "-my-waf",
+		}, false),
+		Entry("invalid WAF name (trailing hyphen) - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationWAFName:     "my-waf-",
+		}, false),
+		Entry("invalid WAF name (underscore) - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationWAFName:     "my_waf_name",
+		}, false),
+		Entry("invalid WAF name (too long) - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationWAFName:     "a123456789012345678901234567890123456789012345678901234567890123",
+		}, false),
+		Entry("disallowed Ingress annotation (priority) on IngressClass - denied", managedController, map[string]string{
+			spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+			spec.AnnotationPriority:    "10",
 		}, false),
 	)
 
