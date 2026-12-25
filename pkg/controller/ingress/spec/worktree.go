@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -114,6 +115,7 @@ func BuildTree( //nolint:gocyclo,funlen // Breaking up this function won't make 
 	services []corev1.Service,
 	nodes []corev1.Node,
 	existingALB *albsdk.LoadBalancer,
+	endpointSlices ...discoveryv1.EndpointSlice,
 ) (*WorkTreeALB, []ErrorEvent, error) {
 	errors := []ErrorEvent{}
 
@@ -124,6 +126,16 @@ func BuildTree( //nolint:gocyclo,funlen // Breaking up this function won't make 
 	secretsMap := map[types.NamespacedName]corev1.Secret{}
 	for i := range secrets {
 		secretsMap[client.ObjectKeyFromObject(&secrets[i])] = secrets[i]
+	}
+	slicesByService := map[types.NamespacedName][]discoveryv1.EndpointSlice{}
+	for i := range endpointSlices {
+		sl := endpointSlices[i]
+		svcName := sl.Labels[discoveryv1.LabelServiceName]
+		if svcName == "" {
+			continue
+		}
+		key := types.NamespacedName{Namespace: sl.Namespace, Name: svcName}
+		slicesByService[key] = append(slicesByService[key], sl)
 	}
 
 	targets := getTargetsOfNodes(nodes)
@@ -301,7 +313,9 @@ func BuildTree( //nolint:gocyclo,funlen // Breaking up this function won't make 
 					ruleIndex: ruleIndex, pathIndex: pathIndex,
 				}
 
-				targetPool, e := buildTargetPool(tree, ingressClass, targets, ingress, ruleIndex, path, pathIndex, servicesMap)
+				targetPool, e := buildTargetPool(
+					tree, ingressClass, targets, nodes, slicesByService, ingress, ruleIndex, path, pathIndex, servicesMap,
+				)
 				errors = append(errors, e...)
 				if targetPool == nil {
 					continue // If the target pool is invalid we do not add any rules.
@@ -454,8 +468,16 @@ func (t *WorkTreeALB) addPath(
 // This function doesn't mutate tree or any other arguments.
 // If the target pool is not valid nil is returned together with a list of errors.
 func buildTargetPool( //nolint:gocyclo,funlen // TODO: Make function easier?!
-	tree *WorkTreeALB, ingressClass *networkingv1.IngressClass, targets []albsdk.Target, ingress *networkingv1.Ingress,
-	ruleIndex int, path networkingv1.HTTPIngressPath, pathIndex int, servicesMap map[types.NamespacedName]corev1.Service,
+	tree *WorkTreeALB,
+	ingressClass *networkingv1.IngressClass,
+	targets []albsdk.Target,
+	nodes []corev1.Node,
+	slicesByService map[types.NamespacedName][]discoveryv1.EndpointSlice,
+	ingress *networkingv1.Ingress,
+	ruleIndex int,
+	path networkingv1.HTTPIngressPath,
+	pathIndex int,
+	servicesMap map[types.NamespacedName]corev1.Service,
 ) (*albsdk.TargetPool, []ErrorEvent) {
 	errors := []ErrorEvent{}
 
@@ -560,15 +582,99 @@ func buildTargetPool( //nolint:gocyclo,funlen // TODO: Make function easier?!
 		targetPool.TlsConfig.CustomCa = new(ca)
 	}
 	if service.Spec.ExternalTrafficPolicy == corev1.ServiceExternalTrafficPolicyLocal {
-		errors = append(errors, ErrorEvent{
-			Ingress:     ingress,
-			FieldPath:   field.NewPath("spec", "rules").Index(ruleIndex).Child("paths").Index(pathIndex).Child("backend", "service"),
-			Description: "Service with externalTrafficPolicy=Local is not supported.",
-		})
-		return nil, errors
+		svcKey := types.NamespacedName{Namespace: service.Namespace, Name: service.Name}
+		targetPool.Targets = getLocalTargetsForService(nodes, slicesByService[svcKey])
+		targetPool.AdditionalProperties = map[string]any{
+			"externalTrafficPolicy": "Local",
+		}
 	}
 
 	return targetPool, errors
+}
+
+// getLocalTargetsForService selects only non terminating nodes hosting at least one ready Pod for a Local Service.
+// Each target carries its ready Pod count as weight so Envoy balances requests proportionally across Pods.
+func getLocalTargetsForService(nodes []corev1.Node, endpointSlices []discoveryv1.EndpointSlice) []albsdk.Target {
+	type podKey struct {
+		nodeName string
+		identity string
+	}
+	seenPods := map[podKey]struct{}{}
+	podCountByNode := map[string]uint32{}
+
+	for i := range endpointSlices {
+		sl := &endpointSlices[i]
+		for j := range sl.Endpoints {
+			ep := &sl.Endpoints[j]
+			if ep.Conditions.Ready == nil || !*ep.Conditions.Ready {
+				continue
+			}
+			if ep.NodeName == nil || *ep.NodeName == "" {
+				continue
+			}
+			nodeName := *ep.NodeName
+			identity := ""
+			if ep.TargetRef != nil && ep.TargetRef.UID != "" {
+				identity = string(ep.TargetRef.UID)
+			} else if len(ep.Addresses) > 0 {
+				identity = ep.Addresses[0]
+			}
+			if identity == "" {
+				continue
+			}
+			key := podKey{nodeName: nodeName, identity: identity}
+			if _, dup := seenPods[key]; dup {
+				continue
+			}
+			seenPods[key] = struct{}{}
+			podCountByNode[nodeName]++
+		}
+	}
+
+	if len(podCountByNode) == 0 {
+		return []albsdk.Target{}
+	}
+
+	sortedNodes := slices.Clone(nodes)
+	slices.SortFunc(sortedNodes, func(a, b corev1.Node) int {
+		return b.CreationTimestamp.Compare(a.CreationTimestamp.Time)
+	})
+
+	targets := make([]albsdk.Target, 0, len(podCountByNode))
+	for i := range sortedNodes {
+		node := &sortedNodes[i]
+		if isNodeTerminating(node) {
+			continue
+		}
+		weight := podCountByNode[node.Name]
+		if weight == 0 {
+			continue
+		}
+		for j := range node.Status.Addresses {
+			addr := node.Status.Addresses[j]
+			if addr.Type == corev1.NodeInternalIP {
+				nameCopy := node.Name
+				ipCopy := addr.Address
+				targets = append(targets, albsdk.Target{
+					DisplayName: &nameCopy,
+					Ip:          &ipCopy,
+					AdditionalProperties: map[string]any{
+						"nodeName": nameCopy,
+						"weight":   weight,
+					},
+				})
+				break
+			}
+		}
+		if len(targets) >= LimitTargetsPerPool {
+			break
+		}
+	}
+
+	slices.SortFunc(targets, func(a, b albsdk.Target) int {
+		return cmp.Compare(*a.Ip, *b.Ip)
+	})
+	return targets
 }
 
 func parseTargetPoolTLSCustomCa(ingressClass *networkingv1.IngressClass, ingress *networkingv1.Ingress, service *corev1.Service) (string, error) {

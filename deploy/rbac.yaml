@@ -54,6 +54,15 @@ rules:
       - get
       - list
       - watch
+  # EndpointSlices are watched to compute per node ready Pod targets for externalTrafficPolicy=Local services.
+  - apiGroups:
+      - discovery.k8s.io
+    resources:
+      - endpointslices
+    verbs:
+      - get
+      - list
+      - watch
   # Emit events for ingress/ingressclass reconciliations.
   - apiGroups:
       - "events.k8s.io"
