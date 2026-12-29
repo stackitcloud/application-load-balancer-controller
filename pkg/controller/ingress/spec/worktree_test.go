@@ -25,10 +25,8 @@ import (
 var _ = Describe("WorkTreeALB", func() {
 	It("should sort rules from most to least-specific even if their priority is inversed", func() {
 		tree, errs, err := BuildTree(&networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				Annotations: map[string]string{
-					AnnotationNetworkMode: NetworkModeNodePort,
-				},
+			Annotations: map[string]string{
+				AnnotationNetworkMode: NetworkModeNodePort,
 			},
 		}, []networkingv1.Ingress{
 			Ingress(
@@ -75,10 +73,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should match rules against correct node ports", func() {
 		const host = "my-host.local"
 		tree, errs, err := BuildTree(&networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				Annotations: map[string]string{
-					AnnotationNetworkMode: NetworkModeNodePort,
-				},
+			Annotations: map[string]string{
+				AnnotationNetworkMode: NetworkModeNodePort,
 			},
 		}, []networkingv1.Ingress{
 			Ingress(
@@ -135,10 +131,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should not expose ingress on HTTP if configured HTTPS-only", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -149,8 +143,8 @@ var _ = Describe("WorkTreeALB", func() {
 			},
 			[]corev1.Secret{
 				{
-					ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "my-cert"},
-					Type:       corev1.SecretTypeTLS,
+					Namespace: corev1.NamespaceDefault, Name: "my-cert",
+					Type: corev1.SecretTypeTLS,
 					Data: map[string][]byte{
 						corev1.TLSCertKey:       []byte(testdata.FixtureTLS1PublicKey),
 						corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
@@ -169,10 +163,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should return an error when the TLS secret doesn't exist", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -209,10 +201,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should return an error when the TLS secret isn't of type TLS", func() {
 		_, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -220,8 +210,8 @@ var _ = Describe("WorkTreeALB", func() {
 			},
 			[]corev1.Secret{
 				{
-					ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "non-tls"},
-					Type:       corev1.SecretTypeDockerConfigJson, // Not TLS
+					Namespace: corev1.NamespaceDefault, Name: "non-tls",
+					Type: corev1.SecretTypeDockerConfigJson, // Not TLS
 				},
 			}, nil, nil, nil,
 		)
@@ -239,10 +229,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should return an error when TLS secret parsing fails", func() {
 		_, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -250,8 +238,8 @@ var _ = Describe("WorkTreeALB", func() {
 			},
 			[]corev1.Secret{
 				{
-					ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "invalid-tls"},
-					Type:       corev1.SecretTypeTLS,
+					Namespace: corev1.NamespaceDefault, Name: "invalid-tls",
+					Type: corev1.SecretTypeTLS,
 					Data: map[string][]byte{
 						corev1.TLSCertKey:       []byte("invalid cert"),
 						corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
@@ -273,10 +261,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should process TLS secret correctly and return it as missing certificate", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -284,8 +270,8 @@ var _ = Describe("WorkTreeALB", func() {
 			},
 			[]corev1.Secret{
 				{
-					ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "my-tls"},
-					Type:       corev1.SecretTypeTLS,
+					Namespace: corev1.NamespaceDefault, Name: "my-tls",
+					Type: corev1.SecretTypeTLS,
 					Data: map[string][]byte{
 						corev1.TLSCertKey:       []byte(testdata.FixtureTLS1PublicKey),
 						corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
@@ -307,17 +293,15 @@ var _ = Describe("WorkTreeALB", func() {
 
 	It("should return unused certificates that are no longer used by the ALB", func() {
 		tree, errs, err := BuildTree(&networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				Annotations: map[string]string{
-					AnnotationNetworkMode: NetworkModeNodePort,
-				},
+			Annotations: map[string]string{
+				AnnotationNetworkMode: NetworkModeNodePort,
 			},
 		}, []networkingv1.Ingress{
 			Ingress(corev1.NamespaceDefault, "ingress-with-tls-secret-reference", WithTLSSecret("my-tls")),
 		}, []corev1.Secret{
 			{
-				ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "my-tls"},
-				Type:       corev1.SecretTypeTLS,
+				Namespace: corev1.NamespaceDefault, Name: "my-tls",
+				Type: corev1.SecretTypeTLS,
 				Data: map[string][]byte{
 					corev1.TLSCertKey:       []byte(testdata.FixtureTLS1PublicKey),
 					corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
@@ -340,7 +324,7 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should use TLS certificates only on ports that reference it", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationNetworkMode: NetworkModeNodePort, AnnotationHTTPSOnly: "true"}},
+				Annotations: map[string]string{AnnotationNetworkMode: NetworkModeNodePort, AnnotationHTTPSOnly: "true"},
 			},
 			[]networkingv1.Ingress{
 				Ingress(corev1.NamespaceDefault, "ingress-a", WithTLSSecret("shared-cert"), WithTLSSecret("cert-for-a"),
@@ -352,24 +336,24 @@ var _ = Describe("WorkTreeALB", func() {
 			},
 			[]corev1.Secret{
 				{
-					ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "cert-for-a"},
-					Type:       corev1.SecretTypeTLS,
+					Namespace: corev1.NamespaceDefault, Name: "cert-for-a",
+					Type: corev1.SecretTypeTLS,
 					Data: map[string][]byte{
 						corev1.TLSCertKey:       []byte(testdata.FixtureTLS1PublicKey),
 						corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
 					},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "cert-for-b"},
-					Type:       corev1.SecretTypeTLS,
+					Namespace: corev1.NamespaceDefault, Name: "cert-for-b",
+					Type: corev1.SecretTypeTLS,
 					Data: map[string][]byte{
 						corev1.TLSCertKey:       []byte(testdata.FixtureTLS2PublicKey),
 						corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS2PrivateKey),
 					},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "shared-cert"},
-					Type:       corev1.SecretTypeTLS,
+					Namespace: corev1.NamespaceDefault, Name: "shared-cert",
+					Type: corev1.SecretTypeTLS,
 					Data: map[string][]byte{
 						corev1.TLSCertKey:       []byte(testdata.FixtureTLS3PublicKey),
 						corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS3PrivateKey),
@@ -403,11 +387,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should enable websocket if enable on ingress class", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-						AnnotationWebSocket:   "true",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
+					AnnotationWebSocket:   "true",
 				},
 			},
 			[]networkingv1.Ingress{
@@ -439,10 +421,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should enable websocket if enable on ingress", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -474,11 +454,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should set WAF on all ports if specified on ingress class", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-						AnnotationWAFName:     "my-waf",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
+					AnnotationWAFName:     "my-waf",
 				},
 			},
 			[]networkingv1.Ingress{
@@ -506,11 +484,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should set allowed source range on all ports if specified on ingress class", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode:         NetworkModeNodePort,
-						AnnotationAllowedSourceRanges: "10.0.0.0/24,1.2.3.4/32",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode:         NetworkModeNodePort,
+					AnnotationAllowedSourceRanges: "10.0.0.0/24,1.2.3.4/32",
 				},
 			}, nil, nil, nil, nil, nil,
 		)
@@ -524,11 +500,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should set ALB to internal if annotation is true", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-						AnnotationInternal:    "true",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
+					AnnotationInternal:    "true",
 				},
 			}, nil, nil, nil, nil, nil,
 		)
@@ -543,11 +517,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should enable access logs if annotation is true and default to false when unset", func() {
 		treeEnabled, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-						AnnotationAccessLogs:  "true",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
+					AnnotationAccessLogs:  "true",
 				},
 			}, nil, nil, nil, nil, nil,
 		)
@@ -558,10 +530,8 @@ var _ = Describe("WorkTreeALB", func() {
 
 		treeDefault, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			}, nil, nil, nil, nil, nil,
 		)
@@ -574,11 +544,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should set ALB to static if annotation contains IP", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-						AnnotationExternalIP:  "1.2.3.4",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
+					AnnotationExternalIP:  "1.2.3.4",
 				},
 			}, nil, nil, nil, nil, nil,
 		)
@@ -615,10 +583,8 @@ var _ = Describe("WorkTreeALB", func() {
 		}
 		_, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			}, ingresses, nil, []corev1.Service{
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
@@ -653,11 +619,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should set target pool TLS settings", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode:          NetworkModeNodePort,
-						AnnotationTargetPoolTLSEnabled: "true",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode:          NetworkModeNodePort,
+					AnnotationTargetPoolTLSEnabled: "true",
 				},
 			},
 			[]networkingv1.Ingress{
@@ -700,10 +664,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should use the log configuration from the existing load balancer", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			}, nil, nil, nil, nil, &v2api.LoadBalancer{
 				Options: &v2api.LoadBalancerOptions{
@@ -727,10 +689,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should use the version from the existing load balancer in update payload", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			}, nil, nil, nil, nil, &v2api.LoadBalancer{
 				Version: new("current-version"),
@@ -746,10 +706,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should turn implementation-specific paths into exact matchers", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -772,10 +730,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should return an error on duplicate paths", func() {
 		_, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -805,10 +761,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should drop target pools with etp=Local", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -841,10 +795,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should filter out nodes that don't meet the criteria to serve traffic", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -857,9 +809,7 @@ var _ = Describe("WorkTreeALB", func() {
 				Service(corev1.NamespaceDefault, "my-service", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
 			}, []corev1.Node{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "node-that-meets-all-criteria",
-					},
+					Name: "node-that-meets-all-criteria",
 					Status: corev1.NodeStatus{
 						Addresses: []corev1.NodeAddress{
 							{
@@ -870,9 +820,7 @@ var _ = Describe("WorkTreeALB", func() {
 					},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "node-with-termination-condition",
-					},
+					Name: "node-with-termination-condition",
 					Status: corev1.NodeStatus{
 						Conditions: []corev1.NodeCondition{
 							{
@@ -889,9 +837,7 @@ var _ = Describe("WorkTreeALB", func() {
 					},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "node-with-tobedeleted-taint",
-					},
+					Name: "node-with-tobedeleted-taint",
 					Spec: corev1.NodeSpec{
 						Taints: []corev1.Taint{
 							{
@@ -927,9 +873,7 @@ var _ = Describe("WorkTreeALB", func() {
 		// The first node doesn't qualify and should be skipped. Out of the other 251, the first one should be dropped.
 		nodes := []corev1.Node{
 			{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "node-with-tobedeleted-taint",
-				},
+				Name: "node-with-tobedeleted-taint",
 				Spec: corev1.NodeSpec{
 					Taints: []corev1.Taint{
 						{
@@ -951,10 +895,8 @@ var _ = Describe("WorkTreeALB", func() {
 		for i := range 251 {
 			// Higher i means younger node.
 			nodes = append(nodes, corev1.Node{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:              fmt.Sprintf("node-%d", i+1),
-					CreationTimestamp: metav1.NewTime(time.Unix(100000, 0).Add(time.Duration(i) * time.Hour)),
-				},
+				Name:              fmt.Sprintf("node-%d", i+1),
+				CreationTimestamp: metav1.NewTime(time.Unix(100000, 0).Add(time.Duration(i) * time.Hour)),
 				Status: corev1.NodeStatus{
 					Addresses: []corev1.NodeAddress{
 						{
@@ -968,10 +910,8 @@ var _ = Describe("WorkTreeALB", func() {
 
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -999,10 +939,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should have all slices ordered consistently", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -1021,9 +959,7 @@ var _ = Describe("WorkTreeALB", func() {
 				Service(corev1.NamespaceDefault, "service-a", WithServiceType(corev1.ServiceTypeNodePort), WithPort("my-port", 80, 30000, corev1.ProtocolTCP)),
 			}, []corev1.Node{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "node-b",
-					},
+					Name: "node-b",
 					Status: corev1.NodeStatus{
 						Addresses: []corev1.NodeAddress{
 							{
@@ -1034,9 +970,7 @@ var _ = Describe("WorkTreeALB", func() {
 					},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "node-a",
-					},
+					Name: "node-a",
 					Status: corev1.NodeStatus{
 						Addresses: []corev1.NodeAddress{
 							{
@@ -1107,11 +1041,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should error if HTTPS port is out of range", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-						AnnotationHTTPSPort:   "-3",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
+					AnnotationHTTPSPort:   "-3",
 				},
 			},
 			[]networkingv1.Ingress{
@@ -1121,8 +1053,8 @@ var _ = Describe("WorkTreeALB", func() {
 			},
 			[]corev1.Secret{
 				{
-					ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "my-cert"},
-					Type:       corev1.SecretTypeTLS,
+					Namespace: corev1.NamespaceDefault, Name: "my-cert",
+					Type: corev1.SecretTypeTLS,
 					Data: map[string][]byte{
 						corev1.TLSCertKey:       []byte(testdata.FixtureTLS1PublicKey),
 						corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
@@ -1150,11 +1082,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should error if HTTP port is out of range", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-						AnnotationHTTPPort:    "70000",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
+					AnnotationHTTPPort:    "70000",
 				},
 			},
 			[]networkingv1.Ingress{
@@ -1184,11 +1114,9 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should error if HTTPS-only ingress has no TLS secrets", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-						AnnotationHTTPSOnly:   "true",
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
+					AnnotationHTTPSOnly:   "true",
 				},
 			},
 			[]networkingv1.Ingress{
@@ -1217,11 +1145,9 @@ var _ = Describe("WorkTreeALB", func() {
 
 	It("should contain extraLabels", func() {
 		ingressClass := &networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				UID: k8stypes.UID(uuid.NewString()),
-				Annotations: map[string]string{
-					AnnotationNetworkMode: NetworkModeNodePort,
-				},
+			UID: k8stypes.UID(uuid.NewString()),
+			Annotations: map[string]string{
+				AnnotationNetworkMode: NetworkModeNodePort,
 			},
 		}
 
@@ -1240,11 +1166,9 @@ var _ = Describe("WorkTreeALB", func() {
 
 	It("should not overwrite needed labels with extraLabels", func() {
 		ingressClass := &networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				UID: k8stypes.UID(uuid.NewString()),
-				Annotations: map[string]string{
-					AnnotationNetworkMode: NetworkModeNodePort,
-				},
+			UID: k8stypes.UID(uuid.NewString()),
+			Annotations: map[string]string{
+				AnnotationNetworkMode: NetworkModeNodePort,
 			},
 		}
 
@@ -1262,11 +1186,9 @@ var _ = Describe("WorkTreeALB", func() {
 	DescribeTable("parsing ingress class annotation", func(key, value, expectErr string) {
 		_, _, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-						key:                   value,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
+					key:                   value,
 				},
 			}, nil, nil, nil, nil, nil,
 		)
@@ -1305,10 +1227,8 @@ var _ = Describe("WorkTreeALB", func() {
 	DescribeTable("parsing ingress annotation", func(key, value, expectErr string) {
 		_, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			},
 			[]networkingv1.Ingress{
@@ -1348,10 +1268,8 @@ var _ = Describe("WorkTreeALB", func() {
 	It("should create an empty ALB when there are no ingresses", func() {
 		tree, errs, err := BuildTree(
 			&networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					Annotations: map[string]string{
-						AnnotationNetworkMode: NetworkModeNodePort,
-					},
+				Annotations: map[string]string{
+					AnnotationNetworkMode: NetworkModeNodePort,
 				},
 			}, nil, nil, nil, nil, nil,
 		)

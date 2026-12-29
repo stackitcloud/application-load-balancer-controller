@@ -18,7 +18,6 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/services/certificates/v2api"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -62,9 +61,7 @@ var _ = Describe("IngressClassController", func() {
 		mgrContext, mgrCancel = context.WithCancel(context.Background())
 
 		namespace = &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: "stackit-alb-ingress-test-",
-			},
+			GenerateName: "stackit-alb-ingress-test-",
 		}
 		Expect(k8sClient.Create(ctx, namespace)).To(Succeed())
 		DeferCleanup(func(ctx context.Context) {
@@ -73,14 +70,14 @@ var _ = Describe("IngressClassController", func() {
 		})
 
 		node1 = corev1.Node{
-			ObjectMeta: metav1.ObjectMeta{Name: "node-1"},
+			Name: "node-1",
 			Status: corev1.NodeStatus{
 				Addresses: []corev1.NodeAddress{{Type: corev1.NodeInternalIP, Address: "10.0.0.1"}},
 			},
 		}
 		testutil.CreateKubernetesResourceAndDeferDeletion(ctx, k8sClient, &node1)
 		node2 = corev1.Node{
-			ObjectMeta: metav1.ObjectMeta{Name: "node-2"},
+			Name: "node-2",
 			Status: corev1.NodeStatus{
 				Addresses: []corev1.NodeAddress{{Type: corev1.NodeInternalIP, Address: "10.0.0.2"}},
 			},
@@ -126,9 +123,7 @@ var _ = Describe("IngressClassController", func() {
 	Context("when the IngressClass does not match controller", func() {
 		It("should ignore the IngressClass and not append finalizers", func(ctx context.Context) {
 			ignoredIngressClass := &networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					GenerateName: "ignored-ingressclass-",
-				},
+				GenerateName: "ignored-ingressclass-",
 				Spec: networkingv1.IngressClassSpec{
 					Controller: "some.other/controller",
 				},
@@ -148,11 +143,9 @@ var _ = Describe("IngressClassController", func() {
 
 	It("should create an empty ALB for an ingress class matching the controller", func(ctx context.Context) {
 		ingressClass := &networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: "managed-ingressclass-",
-				Annotations: map[string]string{
-					spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
-				},
+			GenerateName: "managed-ingressclass-",
+			Annotations: map[string]string{
+				spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
 			},
 			Spec: networkingv1.IngressClassSpec{
 				Controller: controllerName,
@@ -177,11 +170,9 @@ var _ = Describe("IngressClassController", func() {
 
 		BeforeEach(func(ctx context.Context) {
 			ingressClass = &networkingv1.IngressClass{
-				ObjectMeta: metav1.ObjectMeta{
-					GenerateName: "ingressclass-",
-					Annotations: map[string]string{
-						spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
-					},
+				GenerateName: "ingressclass-",
+				Annotations: map[string]string{
+					spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
 				},
 				Spec: networkingv1.IngressClassSpec{
 					Controller: controllerName,
@@ -203,8 +194,8 @@ var _ = Describe("IngressClassController", func() {
 
 		It("should create certificate and reference it in ALB", func(ctx context.Context) {
 			secret := corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "my-tls-cert"},
-				Type:       corev1.SecretTypeTLS,
+				Namespace: corev1.NamespaceDefault, Name: "my-tls-cert",
+				Type: corev1.SecretTypeTLS,
 				Data: map[string][]byte{
 					corev1.TLSCertKey:       []byte(testdata.FixtureTLS1PublicKey),
 					corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
@@ -257,8 +248,8 @@ var _ = Describe("IngressClassController", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			secret := corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Namespace: corev1.NamespaceDefault, Name: "my-tls-cert"},
-				Type:       corev1.SecretTypeTLS,
+				Namespace: corev1.NamespaceDefault, Name: "my-tls-cert",
+				Type: corev1.SecretTypeTLS,
 				Data: map[string][]byte{
 					corev1.TLSCertKey:       []byte(testdata.FixtureTLS1PublicKey),
 					corev1.TLSPrivateKeyKey: []byte(testdata.FixtureTLS1PrivateKey),
@@ -388,7 +379,7 @@ var _ = Describe("IngressClassController", func() {
 
 			It("should add a node that which address is added after creation", func(ctx context.Context) {
 				node3 := corev1.Node{
-					ObjectMeta: metav1.ObjectMeta{Name: "node-3"},
+					Name: "node-3",
 				}
 				Expect(k8sClient.Create(ctx, &node3)).To(Succeed())
 				node3.Status = corev1.NodeStatus{
@@ -412,12 +403,10 @@ var _ = Describe("IngressClassController", func() {
 
 	It("should set the private IP of the ALB in the status of each ingress for a private LB", func(ctx context.Context) {
 		ingressClass := &networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: "ingressclass-",
-				Annotations: map[string]string{
-					spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
-					spec.AnnotationInternal:    "true",
-				},
+			GenerateName: "ingressclass-",
+			Annotations: map[string]string{
+				spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+				spec.AnnotationInternal:    "true",
 			},
 			Spec: networkingv1.IngressClassSpec{
 				Controller: controllerName,
@@ -462,12 +451,10 @@ var _ = Describe("IngressClassController", func() {
 
 	It("should log an event when alb is in error state", func(ctx context.Context) {
 		ingressClass := &networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: "ingressclass-",
-				Annotations: map[string]string{
-					spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
-					spec.AnnotationExternalIP:  fake.NonExistentIP,
-				},
+			GenerateName: "ingressclass-",
+			Annotations: map[string]string{
+				spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+				spec.AnnotationExternalIP:  fake.NonExistentIP,
 			},
 			Spec: networkingv1.IngressClassSpec{
 				Controller: controllerName,
@@ -481,12 +468,10 @@ var _ = Describe("IngressClassController", func() {
 
 	It("should log an event when the ingress class cannot be reconciled due to an invalid configuration", func(ctx context.Context) {
 		ignoredIngressClass := &networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: "ingressclass-",
-				Annotations: map[string]string{
-					spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
-					spec.AnnotationExternalIP:  "not-valid",
-				},
+			GenerateName: "ingressclass-",
+			Annotations: map[string]string{
+				spec.AnnotationNetworkMode: spec.NetworkModeNodePort,
+				spec.AnnotationExternalIP:  "not-valid",
 			},
 			Spec: networkingv1.IngressClassSpec{
 				Controller: controllerName,

@@ -4,18 +4,15 @@ package ingress
 
 import (
 	networkingv1 "k8s.io/api/networking/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
 // Ingress constructs an ingress for testing purposes.
 func Ingress(namespace, name string, opts ...IngressOption) networkingv1.Ingress {
 	i := networkingv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace:   namespace,
-			Name:        name,
-			Annotations: map[string]string{},
-		},
+		Namespace:   namespace,
+		Name:        name,
+		Annotations: map[string]string{},
 	}
 	for _, o := range opts {
 		o(&i)
@@ -55,9 +52,7 @@ func WithRule(host string, opts ...RuleOptions) IngressOption {
 	return func(ingress *networkingv1.Ingress) {
 		rule := networkingv1.IngressRule{
 			Host: host,
-			IngressRuleValue: networkingv1.IngressRuleValue{
-				HTTP: &networkingv1.HTTPIngressRuleValue{},
-			},
+			HTTP: &networkingv1.HTTPIngressRuleValue{},
 		}
 		for _, o := range opts {
 			o(&rule)
