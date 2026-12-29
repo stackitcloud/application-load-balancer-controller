@@ -59,8 +59,8 @@ const (
 	// Can be set on IngressClass and applies to all ports.
 	AnnotationWAFName = "alb.stackit.cloud/web-application-firewall-name"
 
-	// AnnotationPriority is used to set the priority of the Ingress. Can be only set on ingress objects.
-	// Can be set on IngressClass and Ingress.
+	// AnnotationPriority is used to set the priority of the Ingress.
+	// Can be set on Ingress.
 	AnnotationPriority = "alb.stackit.cloud/priority"
 
 	// AnnotationAllowedSourceRanges accept a comma-separated list of IP ranges. E.g. 10.0.0.0/24,1.2.3.4/32.
