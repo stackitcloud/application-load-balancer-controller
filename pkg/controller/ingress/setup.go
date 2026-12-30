@@ -136,7 +136,7 @@ func ingressClassRequestsForReferencingIngresses(ctx context.Context, c client.C
 			continue
 		}
 		if class.Spec.Controller == controllerName {
-			reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{Name: className}})
+			reqs = append(reqs, reconcile.Request{Name: className})
 		}
 	}
 	return reqs

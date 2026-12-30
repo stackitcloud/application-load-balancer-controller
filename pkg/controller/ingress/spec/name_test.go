@@ -4,17 +4,14 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	networkingv1 "k8s.io/api/networking/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
 var _ = DescribeTable("computes the load balancer name",
 	func(uid types.UID, className string, expected string) {
 		ic := &networkingv1.IngressClass{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: className,
-				UID:  uid,
-			},
+			Name: className,
+			UID:  uid,
 		}
 		got := LoadBalancerName(ic)
 		Expect(got).To(Equal(expected))

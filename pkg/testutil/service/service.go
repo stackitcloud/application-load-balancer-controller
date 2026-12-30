@@ -4,16 +4,13 @@ package service
 
 import (
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func Service(namespace, name string, opts ...ServiceOption) corev1.Service {
 	service := corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace:   namespace,
-			Name:        name,
-			Annotations: map[string]string{},
-		},
+		Namespace:   namespace,
+		Name:        name,
+		Annotations: map[string]string{},
 		Spec: corev1.ServiceSpec{
 			Ports: []corev1.ServicePort{},
 		},
