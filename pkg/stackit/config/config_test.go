@@ -1,6 +1,9 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
+
 	"github.com/google/uuid"
 	"github.com/onsi/gomega/types"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -73,3 +76,38 @@ var _ = DescribeTable("validate",
 		),
 	),
 )
+
+var _ = Describe("ReadALBConfigFromFile", func() {
+	It("should parse healthCheck configuration and respect enable/disable toggle", func() {
+		dir := GinkgoT().TempDir()
+
+		disabledPath := filepath.Join(dir, "disabled.yaml")
+		Expect(os.WriteFile(disabledPath, []byte(`
+global:
+  projectId: "test-project"
+  region: "eu01"
+applicationLoadBalancer:
+  networkId: "test-network"
+  healthCheck:
+    useKubeProxy: false
+`), 0o600)).To(Succeed())
+
+		config, err := ReadALBConfigFromFile(disabledPath)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(config.ApplicationLoadBalancer.HealthCheck).NotTo(BeNil())
+		Expect(config.ApplicationLoadBalancer.UseActiveHealthChecks()).To(BeFalse())
+
+		defaultPath := filepath.Join(dir, "default.yaml")
+		Expect(os.WriteFile(defaultPath, []byte(`
+global:
+  projectId: "test-project"
+  region: "eu01"
+applicationLoadBalancer:
+  networkId: "test-network"
+`), 0o600)).To(Succeed())
+
+		configDefault, err := ReadALBConfigFromFile(defaultPath)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(configDefault.ApplicationLoadBalancer.UseActiveHealthChecks()).To(BeTrue())
+	})
+})
