@@ -97,6 +97,7 @@ func targetPoolsChanged(current, desired []albsdk.TargetPool) bool {
 
 		if ptr.Deref(c.Name, "") != ptr.Deref(d.Name, "") ||
 			ptr.Deref(c.TargetPort, 0) != ptr.Deref(d.TargetPort, 0) ||
+			additionalString(c.AdditionalProperties, "externalTrafficPolicy") != additionalString(d.AdditionalProperties, "externalTrafficPolicy") ||
 			targetsChanged(c.Targets, d.Targets) {
 			return true
 		}
@@ -152,8 +153,41 @@ func healthCheckChanged(c, d *albsdk.ActiveHealthCheck) bool {
 
 func targetsChanged(c, d []albsdk.Target) bool {
 	return !slices.EqualFunc(c, d, func(a, b albsdk.Target) bool {
-		return ptr.Deref(a.Ip, "") == ptr.Deref(b.Ip, "") && ptr.Deref(a.DisplayName, "") == ptr.Deref(b.DisplayName, "")
+		return ptr.Deref(a.Ip, "") == ptr.Deref(b.Ip, "") &&
+			ptr.Deref(a.DisplayName, "") == ptr.Deref(b.DisplayName, "") &&
+			additionalUint32(a.AdditionalProperties, "weight") == additionalUint32(b.AdditionalProperties, "weight")
 	})
+}
+
+func additionalString(props map[string]any, key string) string {
+	if props == nil {
+		return ""
+	}
+	v, _ := props[key].(string)
+	return v
+}
+
+func additionalUint32(props map[string]any, key string) uint32 {
+	if props == nil {
+		return 0
+	}
+	switch v := props[key].(type) {
+	case uint32:
+		return v
+	case int:
+		if v > 0 {
+			return uint32(v)
+		}
+	case int64:
+		if v > 0 {
+			return uint32(v)
+		}
+	case float64:
+		if v > 0 {
+			return uint32(v)
+		}
+	}
+	return 0
 }
 
 func optionsChanged(current, desired *albsdk.LoadBalancerOptions) bool {
